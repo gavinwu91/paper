@@ -1,0 +1,9 @@
+<project xmlns="http://maven.apache.org/POM/4.0.0">
+  <modelVersion>4.0.0</modelVersion>
+  <parent><groupId>cn.haisheng</groupId><artifactId>paper-backend</artifactId><version>0.1.0</version></parent>
+  <artifactId>paper-persistence</artifactId>
+  <dependencies>
+    <dependency><groupId>cn.haisheng</groupId><artifactId>paper-common</artifactId><version>${project.version}</version></dependency>
+    <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-jdbc</artifactId></dependency>
+  </dependencies>
+</project>

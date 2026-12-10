@@ -1,0 +1,21 @@
+{
+  "name": "haisheng-paper",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build && node scripts/prerender.mjs",
+    "preview": "vite preview",
+    "test": "npm run build && node scripts/check-build.mjs"
+  },
+  "dependencies": {
+    "gsap": "^3.15.1",
+    "lucide-vue-next": "^1.0.0",
+    "vue": "^3.5.47"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-vue": "^6.1.1",
+    "vite": "^8.4.2"
+  }
+}

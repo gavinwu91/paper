@@ -1,0 +1,14 @@
+<project xmlns="http://maven.apache.org/POM/4.0.0">
+  <modelVersion>4.0.0</modelVersion>
+  <parent><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-parent</artifactId><version>4.1.2</version><relativePath/></parent>
+  <groupId>cn.haisheng</groupId><artifactId>paper-backend</artifactId><version>0.1.0</version>
+  <properties><java.version>25</java.version></properties>
+  <packaging>pom</packaging>
+  <modules>
+    <module>common</module>
+    <module>persistence</module>
+    <module>public-api</module>
+    <module>admin-api</module>
+    <module>app</module>
+  </modules>
+</project>
