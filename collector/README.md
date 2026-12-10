@@ -89,11 +89,7 @@
 
 ## 五、技术栈
 
-- Python 3.12，使用 `uv` 管理依赖
-- `httpx`：异步 HTTP 请求
-- `tenacity`：失败重试
-- `SQLAlchemy`：写入 MySQL
-- `selectolax`：解析招投标网页；页面依赖脚本渲染时改用 Playwright
+Java 25 + Spring Boot 4.1.2（与 backend 一致），使用 JdbcTemplate 读写数据库，用 Jsoup 解析网页。详细的开发计划见 [PLAN.md](PLAN.md)。
 
 ## 六、合规要求
 
