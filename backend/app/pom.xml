@@ -8,5 +8,18 @@
     <dependency><groupId>com.mysql</groupId><artifactId>mysql-connector-j</artifactId></dependency>
   </dependencies>
   <build>
-  <plugins><plugin><groupId>org.springframework.boot</groupId><artifactId>spring-boot-maven-plugin</artifactId></plugin></plugins></build>
+  <plugins>
+    <plugin><groupId>org.springframework.boot</groupId><artifactId>spring-boot-maven-plugin</artifactId></plugin>
+    <!-- 先在 admin 下执行 npm run build；dist 存在时打进 jar 的 static/admin，不存在则跳过 -->
+    <plugin>
+      <artifactId>maven-resources-plugin</artifactId>
+      <executions><execution>
+        <id>copy-admin</id><phase>process-resources</phase><goals><goal>copy-resources</goal></goals>
+        <configuration>
+          <outputDirectory>${project.build.outputDirectory}/static/admin</outputDirectory>
+          <resources><resource><directory>${project.basedir}/../../admin/dist</directory></resource></resources>
+        </configuration>
+      </execution></executions>
+    </plugin>
+  </plugins></build>
 </project>
