@@ -25,6 +25,11 @@ public final class Models {
 
     public record Note(@NotBlank @Size(max=1000) String note) {}
 
+    /** 线索跟进记录（lead_activity）。 */
+    public record Activity(@NotNull @Pattern(regexp="电话|微信|拜访|短信|其他") String channel,
+                    @NotNull @Pattern(regexp="未接通|有意向|无需求|要求勿扰|其他") String result,
+                    @Size(max=1000) String note, LocalDate nextDate) {}
+
     public record Contact(@NotNull @Pattern(regexp="[0-9+() -]{0,40}") String phone,
                    @NotNull @Email @Size(max=160) String email) {}
 

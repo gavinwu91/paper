@@ -1,11 +1,19 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref } from 'vue'
 import { api, save, type Row, type CustomerDetail, type InquiryDetail } from './api'
 import SiteContact from './SiteContact.vue'
-const tabs = {inbox:'询价收件箱',due:'待跟进',customers:'客户档案',site:'官网内容'}
+// 地图和图表库较大，按需加载
+const LeadMap = defineAsyncComponent(() => import('./LeadMap.vue'))
+const LeadPool = defineAsyncComponent(() => import('./LeadPool.vue'))
+const LeadInsights = defineAsyncComponent(() => import('./LeadInsights.vue'))
+const LeadHex3D = defineAsyncComponent(() => import('./LeadHex3D.vue'))
+const PropertyNetwork = defineAsyncComponent(() => import('./PropertyNetwork.vue'))
+const tabs = {map:'获客地图',hex:'立体热力',property:'物业网络',pool:'线索池',insights:'数据洞察',inbox:'询价收件箱',due:'待跟进',customers:'客户档案',site:'官网内容'}
+const leadViews = ['map','hex','property','pool','insights','site']
+const focusLead = ref<number>()
 type View = keyof typeof tabs
 const states = ['待联系','已联系','已报价','已成交','暂缓']
-const view = ref<View>('inbox')
+const view = ref<View>('map')
 const rows = ref<Row[]>([])
 const query = ref('')
 const status = ref('')
@@ -41,7 +49,7 @@ function switchView(key:View) {
   customer.value = undefined
   query.value = status.value = message.value = ''
   rows.value = []
-  if (key !== 'site') refresh()
+  if (!leadViews.includes(key)) refresh()
   else listVersion++
 }
 async function open(row:Row, isCustomer = false) {
@@ -81,7 +89,9 @@ async function submit() {
 }
 const current = computed(()=>customer.value?.customer || inquiry.value?.inquiry)
 const history = computed(()=>customer.value?.notes || inquiry.value?.history || [])
-onMounted(refresh)
+function openLead(e:Event) { focusLead.value = (e as CustomEvent<number>).detail; switchView('pool') }
+onMounted(() => { if (!leadViews.includes(view.value)) refresh(); window.addEventListener('open-lead', openLead) })
+onBeforeUnmount(() => window.removeEventListener('open-lead', openLead))
 </script>
 
 <template>
@@ -89,6 +99,11 @@ onMounted(refresh)
   <nav aria-label="工作台栏目"><button v-for="(label,key) in tabs" :key="key" :aria-pressed="view===key" @click="switchView(key)">{{label}}</button></nav>
   <p id="message" role="status">{{message}}</p>
   <SiteContact v-if="view==='site'" />
+  <LeadMap v-else-if="view==='map'" />
+  <LeadPool v-else-if="view==='pool'" :focus="focusLead" />
+  <LeadInsights v-else-if="view==='insights'" />
+  <LeadHex3D v-else-if="view==='hex'" />
+  <PropertyNetwork v-else-if="view==='property'" />
   <main v-else>
     <section><h1>{{tabs[view]}}</h1>
       <label>搜索<input id="query" v-model="query" type="search" placeholder="单位、联系方式、地区或来源"></label>

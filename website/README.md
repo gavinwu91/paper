@@ -1,4 +1,4 @@
-# 海盛鼎铭商贸有限公司官网
+# 北京海盛鼎铭商贸有限公司官网
 
 现有 Vue 3 + Vite 项目，使用 Vue 服务端渲染在构建时生成静态 HTML。首页和 7 个品类详情可以直接访问，浏览器加载脚本后启用品类筛选、场景组合、区域切换与采购清单。图标使用 Lucide。
 
@@ -22,7 +22,7 @@ npm run dev
 | `src/style.css` | 响应式布局、颜色、排版和减弱动效设置 |
 | `src/entry-server.js`、`scripts/prerender.mjs` | HTML 预渲染、页面元数据、结构化数据及站点地图 |
 | `public/images/` | 原创无商标 AI 示意图，均已转换为 WebP |
-| `public/brand.svg` | 项目原有品牌图标 |
+| `public/brand.svg` | 品牌标志「折纸海潮」 |
 
 ## 部署
 

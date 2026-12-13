@@ -1,1 +1,7 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40"><rect width="40" height="40" rx="11" fill="#1459e9"/><path d="M9 20c5 0 6-5 11-5s6 5 11 5m-22 6c5 0 6-5 11-5s6 5 11 5" fill="none" stroke="#fff" stroke-width="2.5" stroke-linecap="round"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-labelledby="title">
+  <title id="title">海盛鼎铭 · 折纸海潮</title>
+  <rect x="1" y="1" width="62" height="62" rx="14" fill="#1249AF" stroke="#598FE5" stroke-width="2"/>
+  <path fill="#FFFFFF" d="M9 35c8 2 14-1 20-10l10-15 15 21-15-5c-5 1-8 7-14 11-6 4-11 4-16 2z"/>
+  <path fill="#64BFFF" d="m39 10 15 21-15-5z"/>
+  <path fill="#A9D0FF" d="M10 44c10 2 16-1 24-8 6-5 12-5 20-1v5c-8-3-12-2-18 3-8 7-17 10-26 6z"/>
+</svg>

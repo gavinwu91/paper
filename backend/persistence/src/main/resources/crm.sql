@@ -36,10 +36,11 @@ CREATE TABLE IF NOT EXISTS sys_user (
 -- 潜在客户线索，多个来源合并后的一条记录
 CREATE TABLE IF NOT EXISTS sales_lead (
   id              BIGINT AUTO_INCREMENT PRIMARY KEY,
+  parent_id       BIGINT       COMMENT '所属集团或总部线索',
   name            VARCHAR(160) NOT NULL COMMENT '原始名称',
   normalized_name VARCHAR(160) NOT NULL COMMENT '归一名称（去掉分店括号等），用于去重',
   brand           VARCHAR(100) COMMENT '品牌，用于识别连锁',
-  category        VARCHAR(30)  NOT NULL COMMENT 'hotel 酒店民宿 / restaurant 餐饮 / office 写字楼 / property 物业 / cleaning 保洁 / medical 医疗 / school 学校 / eldercare 养老 / leisure 健身洗浴KTV美容 / other',
+  category        VARCHAR(30)  NOT NULL COMMENT 'hotel 酒店民宿 / resort 度假村 / restaurant 餐饮 / office 写字楼 / mall 商业综合体 / property 物业 / cleaning 保洁 / medical 医疗 / school 学校 / eldercare 养老 / gov 机关 / leisure 健身洗浴KTV美容 / other',
   sub_category    VARCHAR(60)  COMMENT '细分类型，如 经济型酒店、火锅',
   district        VARCHAR(30)  COMMENT '北京区县，如 朝阳区',
   address         VARCHAR(300),
@@ -63,6 +64,8 @@ CREATE TABLE IF NOT EXISTS sales_lead (
   KEY idx_lead_phone (phone(40)),
   KEY idx_lead_brand (brand),
   KEY idx_lead_owner (owner_id),
+  KEY idx_lead_parent (parent_id),
+  CONSTRAINT fk_lead_parent   FOREIGN KEY (parent_id)   REFERENCES sales_lead(id),
   CONSTRAINT fk_lead_owner    FOREIGN KEY (owner_id)    REFERENCES sys_user(id),
   CONSTRAINT fk_lead_customer FOREIGN KEY (customer_id) REFERENCES customer(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='线索池';
@@ -71,7 +74,7 @@ CREATE TABLE IF NOT EXISTS sales_lead (
 CREATE TABLE IF NOT EXISTS lead_source (
   id          BIGINT AUTO_INCREMENT PRIMARY KEY,
   lead_id     BIGINT       NOT NULL,
-  source      VARCHAR(30)  NOT NULL COMMENT 'amap / baidu / tencent / ccgp 政府采购 / open_data 政府开放数据 / association 行业协会 / manual 手工录入',
+  source      VARCHAR(30)  NOT NULL COMMENT 'amap / baidu / tencent / ccgp 政府采购 / open_data 政府开放数据 / website 官网 / association 行业协会 / manual 手工录入',
   source_ref  VARCHAR(100) NOT NULL COMMENT '来源方的唯一编号，如高德 POI id、公告编号',
   url         VARCHAR(500),
   raw         JSON         COMMENT '原始返回数据',
@@ -80,6 +83,55 @@ CREATE TABLE IF NOT EXISTS lead_source (
   KEY idx_lead_source_lead (lead_id),
   CONSTRAINT fk_lead_source_lead FOREIGN KEY (lead_id) REFERENCES sales_lead(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='线索来源';
+
+-- 线索的多种公开联系方式（sales_lead.phone 保留，作汇总显示）
+CREATE TABLE IF NOT EXISTS lead_contact (
+  id             BIGINT AUTO_INCREMENT PRIMARY KEY,
+  lead_id        BIGINT       NOT NULL,
+  contact_type   VARCHAR(20)  NOT NULL COMMENT 'phone 座机 / mobile 手机 / email / website / wechat / form 在线表单',
+  contact_value  VARCHAR(300) NOT NULL,
+  purpose        VARCHAR(20)  NOT NULL DEFAULT '未知' COMMENT '总机 / 前台 / 商务合作 / 采购 / 客服 / 未知',
+  is_personal    BOOLEAN      NOT NULL DEFAULT FALSE COMMENT '疑似个人信息，如个人手机号或个人邮箱',
+  source_url     VARCHAR(500),
+  verified       BOOLEAN      NOT NULL DEFAULT FALSE COMMENT '是否经人工核验',
+  do_not_contact BOOLEAN      NOT NULL DEFAULT FALSE,
+  collected_at   TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY uk_lead_contact (lead_id, contact_type, contact_value(191)),
+  CONSTRAINT fk_lead_contact_lead FOREIGN KEY (lead_id) REFERENCES sales_lead(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='线索联系方式';
+
+-- AI 对线索的分析结果（第二阶段）
+CREATE TABLE IF NOT EXISTS lead_analysis (
+  id          BIGINT AUTO_INCREMENT PRIMARY KEY,
+  lead_id     BIGINT        NOT NULL,
+  model       VARCHAR(60)   NOT NULL COMMENT '模型名称',
+  scale_guess VARCHAR(200)  COMMENT '规模推测，不确定写 未知或待核实',
+  scenes      VARCHAR(300)  COMMENT '采购场景',
+  products    VARCHAR(300)  COMMENT '推荐产品，官网品类代码，逗号分隔',
+  priority    VARCHAR(10)   COMMENT '高 / 中 / 低',
+  reasons     VARCHAR(1000),
+  raw         JSON          COMMENT '模型原始输出',
+  created_at  TIMESTAMP     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  KEY idx_lead_analysis_lead (lead_id),
+  CONSTRAINT fk_lead_analysis_lead FOREIGN KEY (lead_id) REFERENCES sales_lead(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='线索 AI 分析';
+
+-- 线索之间的关系，如 物业公司 管理 写字楼。collector 按地址、名称、距离推测，人工可核实
+CREATE TABLE IF NOT EXISTS lead_relation (
+  id            BIGINT AUTO_INCREMENT PRIMARY KEY,
+  from_lead_id  BIGINT        NOT NULL COMMENT '关系发起方，如 物业公司',
+  to_lead_id    BIGINT        NOT NULL COMMENT '关系对象，如 写字楼',
+  relation      VARCHAR(30)   NOT NULL COMMENT 'manages 物业管理',
+  method        VARCHAR(20)   NOT NULL COMMENT 'address 物业地址在楼内 / name 物业名称含楼名 / nearby 距离很近 / manual 人工',
+  confidence    DECIMAL(3,2)  NOT NULL COMMENT '0～1，推测的可信度',
+  distance_m    INT           COMMENT '两点距离（米）',
+  verified      BOOLEAN       NOT NULL DEFAULT FALSE COMMENT '是否经人工核实',
+  created_at    TIMESTAMP     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY uk_lead_relation (from_lead_id, to_lead_id, relation),
+  KEY idx_lead_relation_to (to_lead_id),
+  CONSTRAINT fk_lead_relation_from FOREIGN KEY (from_lead_id) REFERENCES sales_lead(id) ON DELETE CASCADE,
+  CONSTRAINT fk_lead_relation_to   FOREIGN KEY (to_lead_id)   REFERENCES sales_lead(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='线索关系';
 
 -- 销售对线索的跟进记录（转客户之前）
 CREATE TABLE IF NOT EXISTS lead_activity (
@@ -105,7 +157,10 @@ CREATE TABLE IF NOT EXISTS lead_activity (
 CREATE TABLE IF NOT EXISTS collect_task (
   id            BIGINT AUTO_INCREMENT PRIMARY KEY,
   source        VARCHAR(30)   NOT NULL COMMENT 'amap / baidu / tencent',
-  type_code     VARCHAR(20)   NOT NULL COMMENT 'POI 分类编码，如 100000',
+  category      VARCHAR(30)   NOT NULL COMMENT '目标线索类别，同 sales_lead.category',
+  type_code     VARCHAR(100)  NOT NULL COMMENT 'POI 分类编码，多个用竖线分隔，如 100000',
+  keywords      VARCHAR(60)   COMMENT '附加关键词，如 物业',
+  region        VARCHAR(30)   COMMENT '规划时的区县，如 朝阳区',
   parent_id     BIGINT        COMMENT '拆分前的上级格子',
   depth         INT           NOT NULL DEFAULT 0,
   min_lng       DECIMAL(10,6) NOT NULL,
@@ -117,7 +172,7 @@ CREATE TABLE IF NOT EXISTS collect_task (
   page_done     INT           NOT NULL DEFAULT 0 COMMENT '已采到第几页',
   error         VARCHAR(500),
   updated_at    TIMESTAMP     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-  KEY idx_collect_task_status (source, type_code, status),
+  KEY idx_collect_task_status (source, category, status),
   CONSTRAINT fk_collect_task_parent FOREIGN KEY (parent_id) REFERENCES collect_task(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='POI 网格采集任务';
 

@@ -11,6 +11,7 @@
   },
   "dependencies": {
     "gsap": "^3.15.1",
+    "leaflet": "^1.9.4",
     "lucide-vue-next": "^1.0.0",
     "vue": "^3.5.47"
   },

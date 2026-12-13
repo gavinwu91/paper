@@ -9,6 +9,13 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@antv/g6": "^5.1.1",
+    "@deck.gl/aggregation-layers": "^9.4.2",
+    "@deck.gl/core": "^9.4.2",
+    "@deck.gl/geo-layers": "^9.4.2",
+    "@deck.gl/layers": "^9.4.2",
+    "echarts": "^6.1.0",
+    "ol": "^10.11.0",
     "paper-group": "file:..",
     "vue": "^3.5.47"
   },

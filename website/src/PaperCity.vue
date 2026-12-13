@@ -1,107 +1,194 @@
 <script setup>
-import { onMounted, onUnmounted, ref, watch } from 'vue'
-import { places, neighborhoods } from './city.js'
+import { onMounted, onUnmounted, ref } from 'vue'
+import { neighborhoods, places } from './city.js'
 import { products, productPath } from './catalog.js'
+import PaperModel from './PaperModel.vue'
 import UsageEstimate from './UsageEstimate.vue'
 
-defineEmits(['choose','tour'])
-const story = ref(null)
-const active = ref(places[0])
-const district = ref(neighborhoods[0])
-const street = ref(null)
-let gsap
-let transition
-watch([district, active], ([area], [previous]) => {
-  if (!gsap || !street.value || preference.matches) return
-  transition?.revert()
-  transition = gsap.context(() => {
-    const timeline = gsap.timeline({defaults:{ease:'power2.out'}})
-    if (area !== previous) {
-      timeline.from('.street-map img', {clipPath:'inset(0 98% 0 0 round 12px)',duration:.65},0)
-      timeline.from('.street-map button', {opacity:0, duration:.34, stagger:.07},.18)
-    }
-    timeline.from('.place-info > :not(details)', {opacity:.2, y:12, duration:.38, stagger:.055}, area !== previous ? .18 : 0)
-  },street.value)
-}, {flush:'post'})
-function enterDistrict(area) {
-  district.value = area
-  active.value = area.places[0]
-}
-const step = ref(2)
+defineEmits(['choose', 'tour'])
+const city = ref(null)
+const backdrop = ref(null)
+const active = ref(0)
+const stops = neighborhoods.flatMap(area => area.places.map(place => ({
+  ...place, area: area.name, image: area.image,
+})))
+const productNames = Object.fromEntries(products.map(p => [p.id, p.name]))
+let chapters = []
 let frame = 0
-let preference
-function paint() {
+let observer
+let motion
+
+function draw() {
   frame = 0
-  const el = story.value
-  const sticky = el.firstElementChild
-  const bounds = el.getBoundingClientRect()
-  const fixedTop = parseFloat(getComputedStyle(sticky).top) || 0
-  const progress = preference.matches ? 1 : Math.max(0, Math.min(1,(fixedTop-bounds.top)/Math.max(1,bounds.height-sticky.offsetHeight)))
-  const sheet = Math.min(1,progress*2.8)
-  const town = Math.min(1,Math.max(0,(progress-.32)/.56))
-  el.style.setProperty('--sheet',sheet)
-  el.style.setProperty('--town',town)
-  step.value = progress < .17 ? 0 : progress < .70 ? 1 : 2
+  const bounds = city.value.getBoundingClientRect()
+  if (bounds.bottom < 0 || bounds.top > innerHeight) return
+  const cover = city.value.firstElementChild
+  if (!motion.matches && bounds.top > -cover.offsetHeight) {
+    cover.style.setProperty('--open', Math.min(1, Math.max(0, -bounds.top / cover.offsetHeight)))
+  }
+  const anchor = innerHeight * .55
+  const centers = chapters.map(chapter => {
+    const box = chapter.getBoundingClientRect()
+    return box.top + box.height / 2
+  })
+  const next = centers.findIndex(center => center > anchor)
+  const end = next < 0 ? centers.length - 1 : next
+  const start = Math.max(0, end - 1)
+  const fraction = start === end ? 0 : Math.min(1, (anchor - centers[start]) / (centers[end] - centers[start]))
+  const current = fraction < .5 ? start : end
+  active.value = current
+  if (motion.matches) return
+
+  city.value.style.setProperty('--journey', (start + fraction) / (stops.length - 1))
+  // Hold each point briefly, then ease the camera toward the next one.
+  const t = Math.max(0, Math.min(1, (fraction - .18) / .64))
+  const ease = t * t * (3 - 2 * t)
+  const from = stops[start]
+  const to = stops[end]
+  const blend = (a, b) => a + (b - a) * ease
+  const stage = backdrop.value.style
+  stage.setProperty('--x', blend(from.x, to.x) + '%')
+  stage.setProperty('--y', blend(from.y, to.y) + '%')
+  stage.setProperty('--zoom', 1.38 - .24 * Math.sin(ease * Math.PI))
+  stage.setProperty('--mix', blend(Number(from.image === neighborhoods[1].image), Number(to.image === neighborhoods[1].image)))
 }
-function queue() { if (!frame) frame = requestAnimationFrame(paint) }
-onMounted(()=>{
-  preference = matchMedia('(prefers-reduced-motion: reduce)')
-  import('gsap').then(module => { if (street.value) gsap = module.gsap }).catch(() => {})
-  paint()
-  window.addEventListener('scroll',queue,{passive:true})
-  window.addEventListener('resize',queue)
-  preference.addEventListener('change',queue)
+
+function schedule() {
+  if (!frame) frame = requestAnimationFrame(draw)
+}
+onMounted(() => {
+  motion = matchMedia('(prefers-reduced-motion: reduce)')
+  chapters = Array.from(city.value.querySelectorAll('.scene'))
+  city.value.classList.add('interactive')
+  draw()
+  observer = new ResizeObserver(schedule)
+  observer.observe(city.value)
+  window.addEventListener('scroll', schedule, { passive: true })
+  window.addEventListener('resize', schedule)
+  motion.addEventListener('change', schedule)
 })
-onUnmounted(()=>{
-  transition?.revert()
+onUnmounted(() => {
+  observer?.disconnect()
   cancelAnimationFrame(frame)
-  window.removeEventListener('scroll',queue)
-  window.removeEventListener('resize',queue)
-  preference?.removeEventListener('change',queue)
+  window.removeEventListener('scroll', schedule)
+  window.removeEventListener('resize', schedule)
+  motion?.removeEventListener('change', schedule)
 })
 </script>
+
 <template>
-  <section ref="story" class="city-story" aria-labelledby="city-title">
-    <div class="city-screen">
-      <div class="city-heading"><p>海盛鼎铭 · 北京</p><h1 id="city-title">一张纸，<br>展开一座城。</h1>
-        <p>{{ ['向下滚动，从一道纸边开始。','纸面铺开，一条街有了轮廓。','窗亮了。选一个地方，看看纸用在哪里。'][step] }}</p>
-        <a href="#city-places">直接探索街区 ↓</a>
+  <section ref="city" class="paper-city" aria-labelledby="city-title">
+    <header class="cover" data-pointer-motion>
+      <PaperModel/>
+      <div class="wrap cover-copy">
+        <p>海盛鼎铭 · 北京商用生活用纸供应</p>
+        <h1 id="city-title">一张纸，<br><em>展开一座城。</em></h1>
+        <a href="#city-places">向下展开街区 ↓</a>
       </div>
-      <div class="city-stage" aria-hidden="true"><div class="unrolling-sheet"></div><img src="/images/paper-city.webp" alt="" fetchpriority="high"></div>
-    </div>
-  </section>
-  <section id="city-places" class="city-places" aria-labelledby="street-title">
-    <div class="wrap"><p class="eyebrow">场景选纸</p><h2 id="street-title">走进街区</h2>
-      <div class="district-switch" role="group" aria-label="切换街区"><button v-for="area in neighborhoods" :key="area.name" :aria-pressed="district.name===area.name" @click="enterDistrict(area)">{{area.name}}</button></div>
-      <div ref="street" class="street-layout">
-        <div class="street-map"><img :src="'/images/'+district.image+'.webp'" :alt="district.alt" width="1536" height="1024">
-          <button v-for="p in district.places" :key="p.name" :style="{left:p.x+'%',top:p.y+'%'}" :aria-pressed="active.name===p.name" @click="active=p">{{p.name}}</button>
+    </header>
+    <div id="city-places" class="street">
+      <div ref="backdrop" class="backdrop" aria-hidden="true">
+        <img v-for="area in neighborhoods" :key="area.image" :src="'/images/' + area.image + '.webp'" alt="">
+      </div>
+      <div class="itinerary" role="navigation" aria-label="跳转到用纸场景">
+        <a v-for="(place, i) in places" :key="place.name" :href="'#city-stop-' + i"
+           :aria-current="active === i ? 'location' : undefined">{{ place.name }}</a>
+      </div>
+      <article v-for="(place, i) in stops" :id="'city-stop-' + i" :key="place.name" class="scene"
+               :style="{ '--street-image': 'url(/images/' + place.image + '.webp)' }">
+        <div class="scene-copy" data-reveal>
+          <p class="kicker">{{ place.area }} / {{ place.name }}</p>
+          <h2>{{ place.spot }}</h2>
+          <p>{{ place.text }}</p>
+          <div class="paper-links">
+            <a v-for="id in place.ids" :key="id" :href="productPath(id)">{{ productNames[id] }} ↗</a>
+          </div>
+          <a class="button primary" href="#inquiry" @click="$emit('choose', place)">按此场景询价 →</a>
+          <template v-if="place.name === '楼宇物业'">
+            <a class="tour" href="#field-guide" @click="$emit('tour')">看物业巡楼图解 →</a>
+            <a class="tour" href="/solutions/property/">打开物业用纸方案 →</a>
+          </template>
+          <UsageEstimate :place="place" @estimate="(chosen, estimate) => $emit('choose', chosen, estimate)" />
         </div>
-        <article class="place-info" aria-live="polite"><p class="eyebrow">{{active.name}}</p><h3>{{active.spot}}</h3><p>{{active.text}}</p>
-          <a v-if="active.name === '楼宇物业'" href="#field-guide" @click="$emit('tour')">进入保洁库 · 看物业巡楼图解 →</a>
-          <div class="tags"><a v-for="id in active.ids" :key="id" :href="productPath(id)">{{products.find(p=>p.id===id)?.name}} ↗</a></div>
-          <a class="button primary" href="#inquiry" @click="$emit('choose',active)">按此场景询价 →</a>
-          <UsageEstimate :key="active.name" :place="active" @estimate="(place, estimate) => $emit('choose', place, estimate)" />
-        </article>
-      </div><small>原创纸艺概念图 · 场景示意</small>
+      </article>
     </div>
   </section>
 </template>
+
 <style scoped>
-.district-switch{display:flex;flex-wrap:wrap;gap:8px;margin-top:22px}.district-switch button{border-radius:24px;border:1px solid #698099;background:transparent;color:#fff;padding:9px 16px}.district-switch button[aria-pressed=true]{background:#eaf2fc;color:#10243f}.street-map img{height:auto}
-.city-story{background:#091426;color:white;--sheet:1;--town:1;min-height:195svh}
-.city-screen{height:calc(100svh - 74px);min-height:440px;position:sticky;top:74px;overflow:hidden;isolation:isolate;background:radial-gradient(ellipse at 72% 68%,#173554,#091426 65%)}
-.city-heading{position:relative;z-index:2;padding:clamp(30px,6vw,100px) 6vw;pointer-events:none}
-.city-heading h1{font-size:clamp(50px,7vw,108px);line-height:1.05;letter-spacing:-.06em}
-.city-heading p{color:#c1d5ed;margin:0 0 14px}.city-heading h1+p{margin:20px 0 8px}
-.city-heading a{color:#c2e5ff;pointer-events:auto;text-decoration:underline;text-underline-offset:5px}
-.city-stage{position:absolute;inset:0 0 0 28%;perspective:850px}
-.city-stage img{position:absolute;width:100%;height:100%;object-fit:contain;opacity:var(--town);transform-origin:50% 74%;transform:rotateX(calc(60deg - var(--town)*60deg)) translateY(calc(12% - var(--town)*12%));mask-image:linear-gradient(90deg,transparent,#000 15%)}
-.unrolling-sheet{position:absolute;left:12%;right:6%;top:56%;height:32%;border-radius:5% 22% 12% 2%;background:linear-gradient(140deg,#fff,#b4cadc 55%,#fefefe 58%,#9eafc5);transform-origin:0 50%;transform:rotate(-9deg) rotateX(57deg) scaleY(calc(.016 + var(--sheet)*.984));opacity:calc(1 - var(--town));box-shadow:0 12px 30px #071020}
-.city-places{padding:70px 0;background:#091426;color:white;scroll-margin-top:72px}.city-places .eyebrow{color:#add3ff}
-.street-layout{margin-top:24px;display:grid;grid-template-columns:1.65fr 1fr;align-items:center;gap:clamp(18px,3vw,52px)}
-.street-map{position:relative}.street-map img{width:100%;border-radius:12px}.street-map button{position:absolute;transform:translate(-50%,-50%);background:#0b2037df;color:white;border:1px solid #cbdbea;border-radius:30px;min-height:36px;padding:4px 12px}.street-map button[aria-pressed=true]{background:#ffe1ac;color:#342511;box-shadow:0 0 20px #ffc87660}
-.place-info h3{font-size:clamp(25px,3vw,44px)}.place-info>p:not(.eyebrow){margin-top:16px;color:#d3e1f3}.city-places small{color:#acbfd3}
-@media(max-width:700px){.city-screen{top:62px;height:calc(100svh - 62px)}.city-stage{inset:33% -4% 0}.city-heading{padding:28px 20px}.city-heading h1{font-size:clamp(44px,11vw,66px)}.street-layout{grid-template-columns:1fr}.city-places small{display:block;margin-top:18px}.city-places{padding:44px 0}.street-map button{padding:3px 8px}}
-@media(prefers-reduced-motion:reduce){.city-story{min-height:auto}.city-screen{position:relative;top:0}.city-stage img{transform:none}}
+.paper-city { --head: 75px; background: #071c39; color: white; }
+.cover { position: relative; isolation: isolate; display: grid; align-items: center; min-height: calc(100svh - var(--head)); overflow: hidden; }
+.cover {
+  background: radial-gradient(ellipse at 75% 46%, #b4ddff, transparent 48%), linear-gradient(125deg,#063995,#1971ed 70%,#90ceff);
+}
+.cover::before {
+  content:''; position:absolute; inset:0; pointer-events:none;
+  background: radial-gradient(#fff5 1px,transparent 1.2px) 0 0 / 23px 23px;
+  mask-image:linear-gradient(110deg,transparent 25%,black);
+}
+.cover-copy { position:relative; pointer-events:none; }
+.cover-copy a { pointer-events:auto; display:inline-flex; border:1px solid #ffffff70; border-radius:40px; padding:14px 24px; background:#083d9a70; }
+.cover-copy { padding-block: 64px; }
+.cover-copy p { color: #e0f3ff; letter-spacing: .13em; }
+.cover h1 { margin-block: 18px 30px; font-size: clamp(3rem, 6.35vw, 7rem); line-height: 1.06; }
+.cover h1 em { color: #c9eeff; font-style: normal; }
+.tour { text-decoration: underline; text-underline-offset: 5px; }
+.street { isolation: isolate; scroll-margin-top: var(--head); }
+.backdrop { display: none; }
+.itinerary {
+  position: sticky; top: var(--head); z-index: 2; display: flex; flex-wrap: wrap;
+  justify-content: center; gap: 4px; padding: 8px; background: #061c36f5;
+}
+.itinerary a { padding: 9px 14px; color: #d7eaff; border-radius: 20px; font-size: .9rem; }
+.itinerary a[aria-current] { color: #073773; background: white; }
+.scene {
+  display: grid; align-items: center; min-height: calc(100svh - var(--head));
+  padding: 7vh max(5vw, (100% - 1280px) / 2); scroll-margin-top: calc(var(--head) + 56px);
+  background: var(--street-image) center / cover;
+}
+.scene:nth-child(odd) .scene-copy { justify-self: end; }
+.scene-copy {
+  width: min(100%, 490px); min-width: 0; color: #112541; background: #f8fbfff7;
+  padding: clamp(20px, 3vw, 42px); box-shadow: 0 12px 50px #03132b25; border-top: 3px solid #89bcff;
+}
+.kicker { color: #1555b8; font-size: .85rem; letter-spacing: .1em; }
+.scene h2 { margin-block: 12px 16px; font-size: clamp(1.8rem, 3vw, 3.25rem); }
+.paper-links { display: flex; flex-wrap: wrap; gap: 8px 16px; margin: 20px 0; font-size: .9rem; }
+.paper-links a { border-bottom: 1px solid #acc9ed; }
+.tour { display: inline-block; margin: 12px; }
+.scene-copy :deep(.estimate) { background: #eef5ff; padding: 14px 16px; }
+@media (max-width: 700px) {
+  .paper-city { --head: 63px; }
+  .itinerary { display: grid; grid-template-columns: repeat(4, 1fr); }
+  .itinerary a { padding: 7px 0; text-align: center; font-size: .8rem; }
+  .scene { padding: 20svh 16px 28px; scroll-margin-top: calc(var(--head) + 84px); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .interactive .backdrop {
+    display: block; position: sticky; top: var(--head); z-index: -1;
+    height: calc(100dvh - var(--head)); margin-bottom: calc(var(--head) - 100dvh); overflow: clip;
+  }
+  .backdrop img {
+    position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover;
+    object-position: var(--x) var(--y); transform-origin: var(--x) var(--y); transform: scale(var(--zoom));
+  }
+  .backdrop img + img { opacity: var(--mix, 0); }
+  .interactive .scene { background: transparent; }
+  .itinerary::after {
+    content: ''; position: absolute; inset: auto 0 0; height: 3px;
+    background: linear-gradient(90deg, #467bff, #8ceaff); transform-origin: left;
+    transform: scaleX(var(--journey, 0));
+  }
+  .itinerary a { transition: background .2s, color .2s; }
+  .cover a { transition:background .25s; }
+  .cover a:hover { background:#083d9a; }
+  .scene-copy.motion-entered { animation: page-open .65s var(--motion-ease) both; transform-origin:50% 0; }
+  @keyframes page-open { from { opacity:.3; transform:perspective(1100px) rotateX(-22deg) translateY(20px); } }
+}
+@media(max-width:800px) {
+  .cover { align-items:start; min-height:max(670px,calc(100svh - var(--head))); }
+  .cover-copy { padding-block:clamp(38px,7svh,80px); }
+  .cover-copy p { font-size:.8rem; }
+  .cover h1 { font-size:clamp(2.7rem,11vw,4rem); margin-bottom:22px; }
+}
 </style>

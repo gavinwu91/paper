@@ -42,12 +42,12 @@
 
 | 项 | 决定 | 理由 |
 | --- | --- | --- |
-| 语言 | **Java 25 + Spring Boot 4.1.2**（与 backend 一致） | 用户是 Java 程序员，便于自己维护。README 里早先写的 Python 方案作废。 |
-| 形态 | `collector/` 下**独立的 Spring Boot 应用**，不开 Web 端口，用命令行子命令运行；以后可加定时任务 | 采集任务耗时长、会失败重试，与官网后端分开进程，互不影响 |
-| 数据访问 | `JdbcTemplate`，风格同 `PaperStore` | 与现有代码一致，不引入 JPA |
-| HTTP | JDK `HttpClient`，或 Spring `RestClient` | 够用 |
-| 网页解析 | Jsoup。只有页面必须靠脚本渲染时才考虑 Playwright（第一期不引入） | |
-| 数据库 | 与 backend 共用 MySQL 8 | 表结构归 backend 管，collector 只读写，不建表 |
+| 语言 | **Python 3.12**（2026-12 改定，Java 方案作废） | 采集脚本迭代快。backend 仍是 Java，双方只通过 MySQL 表交互 |
+| 形态 | `collector/` 下独立的 Python 包 `paper_collector`，不开 Web 端口，用命令行子命令运行；以后可加定时任务 | 采集任务耗时长、会失败重试，与官网后端分开进程，互不影响 |
+| 数据访问 | PyMySQL，手写 SQL | 不引入 ORM |
+| HTTP | requests | 够用 |
+| 网页解析 | BeautifulSoup。只有页面必须靠脚本渲染时才考虑 Playwright（第一期不引入） | |
+| 数据库 | 与 backend 共用 MySQL 8 的 `paper` 库 | 表结构归 backend 的 crm.sql 管。collector 的 `init-db` 只是执行 schema.sql 和 crm.sql，方便开发时建表 |
 | 中间件 | 第一期**不用** Redis、Kafka、XXL-JOB | 采集进度记在 MySQL 的 `collect_task` 表里就够了 |
 | AI 分析 | 第二阶段。接 OpenAI 兼容接口（本地 Qwen 或 Gemma） | 只做分类和打分建议，不负责编造事实 |
 
@@ -66,6 +66,11 @@
 | 有效企业样本 | 500 家以上（去重后，有电话或官网） |
 | 高优先级线索 | 30 条，由销售人工确认值得联系 |
 | 有效沟通 | 5 次，即对方愿意了解报价或要样品 |
+
+**2026-12-10 用户确认的范围**：
+- 试跑区域：朝阳、海淀、顺义。
+- 餐饮：试采。先只在朝阳区采正餐和快餐（中餐厅、外国餐厅、快餐厅，不含咖啡、茶馆、甜品、冷饮），连锁靠 `chain` 加分排前，小餐馆保留但分数低。看效果再决定是否扩区。
+- 招投标：只保留北京的公告。
 
 **验收标准**：采集数量不是重点，关键是能不能找到真正的采购方、拿到询价。先挑 2～3 个区试跑（默认朝阳、海淀、顺义），流程跑通后再扩到全市。
 
@@ -111,6 +116,7 @@
 - 关键词：卫生纸、卷纸、大盘纸、擦手纸、抽纸、餐巾纸、纸巾、生活用纸、保洁用品、清洁用品。
 - 写入 `tender_notice`，从中解析出采购单位，按名称匹配或新建 `sales_lead`（类别：医疗、学校、机关、养老）。有合同到期日的，提前 60 天生成 `crm_task`（类型"招标"）。
 - 低频访问，每次请求间隔 3 秒以上。遇到验证码就停下，改为手动导入。
+- **已实现（2026-12）**：`tender` 命令目前只接了中国政府采购网（标题检索，默认只留北京）。采购单位按名称并入线索（无坐标时名称唯一才合并），只保存采购单位的公开电话，不存联系人姓名。招标提醒的负责人取 `sys_user` 里第一个 ADMIN，没有账号时不生成。北京市政府采购网、公共资源交易平台待接入。
 
 ### 5.5 企业信息（人工，暂不开发）
 
@@ -199,6 +205,8 @@
 3. **`sales_lead` 增加 `parent_id BIGINT NULL`**，外键指向自身，表示所属集团或总部。
 4. **`sales_lead.category` 的取值说明里补充 `mall`（商业综合体）和 `resort`（度假村）**。也可以把度假村放在 `sub_category` 里，二选一，选定后写进注释。
 
+5. **`collect_task` 增加 `category`、`keywords`、`region`，`type_code` 放宽到 VARCHAR(100)**：物业和保洁同用 070000，靠关键词区分，`plan-grid` 靠 `region` 判断是否已规划过。
+
 ### 7.2 让 backend 启动时执行 crm.sql
 
 在 `backend/app/src/main/resources/application.properties` 里加一行：
@@ -211,36 +219,33 @@ spring.sql.init.schema-locations=classpath:schema.sql,classpath:crm.sql
 
 ```text
 collector/
-├── pom.xml                      # 独立 Spring Boot 4.1.2 / Java 25，不引用 backend 模块
-├── README.md                    # 背景与客户优先级
-├── PLAN.md                      # 本文
-└── src/
-    ├── main/java/cn/haisheng/paper/collector/
-    │   ├── Collector.java       # 启动类，按命令行参数分发子命令
-    │   ├── config/              # CollectorProperties（@ConfigurationProperties）
-    │   ├── amap/                # AmapClient、GridPlanner（四叉树拆分）、AmapCollectJob
-    │   ├── opendata/            # OpenDataImporter（CSV/Excel）
-    │   ├── website/             # RobotsCheck、SiteContactExtractor
-    │   ├── tender/              # 第二阶段
-    │   ├── pipeline/            # Normalizer、Deduplicator、LeadMerger、Scorer
-    │   └── store/               # LeadStore、TaskStore（JdbcTemplate）
-    ├── main/resources/
-    │   ├── application.properties
-    │   └── amap-categories.yml  # 高德分类编码到 category 的映射
-    └── test/java/...            # 对 Normalizer、Deduplicator、GridPlanner、Scorer、
-                                 # SiteContactExtractor 写单元测试，不依赖网络
+├── requirements.txt
+├── .env.example                 # 复制为 .env（不提交）
+├── paper_collector/
+│   ├── cli.py                   # 子命令分发（python -m paper_collector ...）
+│   ├── config.py / db.py        # 环境变量配置、MySQL 连接、init-db
+│   ├── categories.yml           # 高德分类编码到 category 的映射
+│   ├── amap/                    # client（限速、配额、退避）、grid（四叉树）、job（采集）
+│   ├── opendata/importer.py     # CSV/Excel 导入
+│   ├── website/                 # extractor（联系方式提取）、job（robots、限速）
+│   ├── tender/                  # ccgp（政府采购网解析）、job（公告入库、采购单位并入线索、到期提醒）
+│   ├── pipeline/                # normalizer、deduplicator、scorer、geo（坐标转换）
+│   └── store/                   # lead_store（去重合并、打分）、task_store
+└── tests/                       # 单元测试，不依赖网络和数据库
 ```
 
 ## 9. 运行方式（命令行子命令）
 
 ```text
-java -jar collector.jar plan-grid  --source amap --category hotel --district 朝阳区   # 生成网格任务
-java -jar collector.jar collect    --source amap [--limit 每日调用上限]                 # 执行待采集任务，可断点续采
-java -jar collector.jar import-opendata <文件路径>
-java -jar collector.jar enrich-website [--limit N]                                     # 从官网补联系方式
-java -jar collector.jar chain                                                          # 统计连锁门店数
-java -jar collector.jar score                                                          # 重新打分
-java -jar collector.jar stats                                                          # 输出各类别、各区的数量统计
+python -m paper_collector init-db
+python -m paper_collector plan-grid --category hotel --district 朝阳区 [--bbox ...] [--cell-km 5]
+python -m paper_collector collect [--category hotel] [--limit 每日调用上限] [--max-tasks N] [--retry-failed]
+python -m paper_collector import-opendata <文件路径> [--coord wgs84] [--map name=列名]
+python -m paper_collector enrich-website [--limit N] [--force]
+python -m paper_collector tender [--keyword 卫生纸] [--time-type 0-5] [--pages N] [--all-regions] [--force]
+python -m paper_collector chain
+python -m paper_collector score
+python -m paper_collector stats
 ```
 
 每个命令都要能重复执行（幂等）。
@@ -249,7 +254,7 @@ java -jar collector.jar stats                                                   
 
 | 变量 | 说明 |
 | --- | --- |
-| `PAPER_DB_URL` / `PAPER_DB_USER` / `PAPER_DB_PASSWORD` | 与 backend 相同 |
+| `PAPER_DB_HOST` / `PAPER_DB_PORT` / `PAPER_DB_USER` / `PAPER_DB_PASSWORD` / `PAPER_DB_NAME` | 默认 localhost:3306 / root / 库 `paper` |
 | `AMAP_KEY` | 高德 Web 服务 Key |
 | `AMAP_DAILY_LIMIT` | 每日调用上限，默认 3000 |
 | `AMAP_INTERVAL_MS` | 请求间隔，默认 300 |

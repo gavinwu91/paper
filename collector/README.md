@@ -89,7 +89,28 @@
 
 ## 五、技术栈
 
-Java 25 + Spring Boot 4.1.2（与 backend 一致），使用 JdbcTemplate 读写数据库，用 Jsoup 解析网页。详细的开发计划见 [PLAN.md](PLAN.md)。
+Python 3.12，PyMySQL 读写数据库，requests + BeautifulSoup 抓取和解析网页。表结构以 backend 的 `crm.sql` 为准，数据写入与 backend 共用的 `paper` 库。详细的开发计划见 [PLAN.md](PLAN.md)。
+
+### 运行
+
+```bash
+cd collector
+python3.12 -m venv .venv && .venv/bin/pip install -r requirements.txt
+cp .env.example .env          # 填数据库密码和 AMAP_KEY
+
+.venv/bin/python -m paper_collector init-db                                   # 建表（执行 schema.sql + crm.sql，可重复执行）
+.venv/bin/python -m paper_collector plan-grid --category hotel --district 朝阳区  # 生成网格任务
+.venv/bin/python -m paper_collector collect --max-tasks 10                    # 采集，可断点续采
+.venv/bin/python -m paper_collector import-opendata 宾馆酒店.csv --coord wgs84
+.venv/bin/python -m paper_collector enrich-website --limit 50                 # 从官网补联系方式
+.venv/bin/python -m paper_collector tender --time-type 5                     # 政府采购网纸品公告（首次近半年，日常默认近1月）
+.venv/bin/python -m paper_collector chain                                     # 统计连锁门店数并重新打分
+.venv/bin/python -m paper_collector score
+.venv/bin/python -m paper_collector stats
+.venv/bin/pytest                                                              # 单元测试，不连网络和数据库
+```
+
+类别（`--category`）和高德分类编码的对应关系在 `paper_collector/categories.yml`。
 
 ## 六、合规要求
 

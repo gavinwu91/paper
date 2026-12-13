@@ -4,7 +4,7 @@ import { products } from './catalog.js'
 
 const props = defineProps({ place: { type: Object, required: true } })
 const emit = defineEmits(['estimate'])
-const locations = { 酒店:'客房', 家庭:'家庭', 小饭店:'门店', 学校:'楼层', 购物中心:'楼层', 机关单位:'楼层', 度假村:'客房楼', 楼宇物业:'保洁补给点' }
+const locations = { 酒店:'客房', 家庭:'家庭', 餐厅:'门店', 学校:'楼层', 购物中心:'楼层', 机关单位:'楼层', 度假村:'客房楼', 楼宇物业:'保洁补给点' }
 const point = locations[props.place.name]
 const product = ref(props.place.ids[0])
 const units = { 'jumbo-roll':'卷','toilet-roll':'卷','kitchen-towels':'卷' }
@@ -42,8 +42,8 @@ function applyEstimate() {
   </details>
 </template>
 <style scoped>
-.estimate{margin-top:22px;border-top:1px solid #496074;padding:16px 0;color:#eaf3ff}
+.estimate{margin-top:22px;border-top:1px solid #b5cdef;padding:16px 0;color:#153251}
 summary{font-weight:700;cursor:pointer}
-form{margin-top:14px}form p{color:#c2d1e1}.estimate-fields{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:16px 0}
-label{font-size:.85rem}select,input{display:block;width:100%;min-height:42px;margin-top:4px;border:1px solid #748799;border-radius:6px;background:#16293c;color:white;padding:6px}output{display:block;margin-bottom:14px}strong{color:#ffe1ac}
+form{margin-top:14px}form p{color:#405978}.estimate-fields{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:16px 0}
+label{font-size:.85rem}select,input{display:block;width:100%;min-height:42px;margin-top:4px;border:1px solid #a7bfdb;border-radius:6px;background:white;color:#153251;padding:6px}output{display:block;margin-bottom:14px}strong{color:#124caf}
 </style>

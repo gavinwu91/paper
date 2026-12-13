@@ -1,5 +1,5 @@
 export const company = {
-  name: '海盛鼎铭商贸有限公司',
+  name: '北京海盛鼎铭商贸有限公司',
   location: '北京市通州区',
   phone: '',
   email: '',
@@ -25,16 +25,24 @@ export const scenes = [
   { name: '学校', icon: 'Building2', intro: '按教学楼、楼层和洗手台点位核对出纸方式和补充频次。', ids: ['jumbo-roll', 'hand-towels'] },
 ]
 
+// Approximate district reference points, in latitude/longitude order.
 export const districts = [
-  { name: '通州', x: 76, y: 56, note: '公司总部所在区，详细地址待公布。' },
-  { name: '朝阳', x: 60, y: 45 },
-  { name: '海淀', x: 37, y: 33 },
-  { name: '东城', x: 51, y: 57 },
-  { name: '西城', x: 38, y: 58 },
-  { name: '丰台', x: 30, y: 75 },
-  { name: '大兴', x: 56, y: 81 },
-  { name: '顺义', x: 71, y: 23 },
-  { name: '昌平', x: 43, y: 15 },
+  { name: '通州', position: [39.90, 116.66] },
+  { name: '朝阳', position: [39.93, 116.44] },
+  { name: '海淀', position: [39.96, 116.30] },
+  { name: '东城', position: [39.93, 116.41] },
+  { name: '西城', position: [39.91, 116.36] },
+  { name: '丰台', position: [39.86, 116.28] },
+  { name: '石景山', position: [39.90, 116.22] },
+  { name: '大兴', position: [39.73, 116.34] },
+  { name: '顺义', position: [40.13, 116.65] },
+  { name: '昌平', position: [40.22, 116.23] },
+  { name: '房山', position: [39.75, 116.14] },
+  { name: '门头沟', position: [39.94, 116.10] },
+  { name: '怀柔', position: [40.32, 116.63] },
+  { name: '平谷', position: [40.14, 117.11] },
+  { name: '密云', position: [40.38, 116.84] },
+  { name: '延庆', position: [40.46, 115.97] },
 ]
 
 export function productPath(id) {
